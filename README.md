@@ -59,6 +59,9 @@ Early development — see [ROADMAP.md](ROADMAP.md). What exists today:
 - A tool registry that derives JSON schemas from Python signatures
 - Deterministic `ScriptedLLM` backend for tests and replay
 - Serializable `Episode` trajectories (the raw material for regression cases)
+- `LineageStore`: content-addressed, append-only versioning of agent artifacts
+  (skills, prompts, memory) with candidates, promotion, rollback, snapshots,
+  diffs, annotations, a reflog, and tamper-evident on-disk persistence
 
 ## Quickstart
 
@@ -89,6 +92,22 @@ llm = ScriptedLLM([
 episode = Agent(llm=llm, tools=tools).run("What is 6 times 7?")
 print(episode.final_answer)   # 6 × 7 = 42
 print(episode.succeeded)      # True
+```
+
+### Versioning a learned skill
+
+```python
+from ratchet import LineageStore
+
+store = LineageStore(".ratchet/lineage")        # or LineageStore() for in-memory
+v1 = store.commit("skill", "web-research", "Search, then cite sources.", message="learned")
+cand = store.commit("skill", "web-research", "Search twice, cite sources.",
+                    move_head=False, message="proposed refinement")
+store.content("skill", "web-research")          # still v1: candidate not promoted
+store.annotate(cand.id, "gate", {"verdict": "promoted", "regressions": 0})
+store.promote(cand.id, reason="gate passed")
+store.rollback("skill", "web-research")         # back to v1; history is kept
+print(store.diff(v1.id, cand.id))
 ```
 
 ## Architecture (target)

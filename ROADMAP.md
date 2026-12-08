@@ -12,7 +12,7 @@ Ratchet is developed in small, shippable increments (roughly one milestone every
 - [x] `ScriptedLLM` deterministic backend (tests + replay)
 
 ## Phase 1 — Lineage & skills
-- [ ] **M1.1 Lineage store**: content-addressed, append-only version store for
+- [x] **M1.1 Lineage store**: content-addressed, append-only version store for
       agent artifacts (skills, prompts, memory) with parent links, named refs
       (`HEAD`), history, diff, rollback, and on-disk persistence
 - [ ] **M1.2 Skills**: `SKILL.md` format (agentskills.io-compatible frontmatter),

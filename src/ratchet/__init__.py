@@ -7,6 +7,7 @@ every change is recorded in an auditable lineage graph.
 """
 
 from .agent import DEFAULT_SYSTEM_PROMPT, Agent, AgentConfig
+from .lineage import LineageError, LineageStore, Note, RefUpdate, Version
 from .llm import LLM, ScriptedLLM
 from .tools import Tool, ToolRegistry
 from .types import Episode, LLMResponse, Message, ToolCall
@@ -20,10 +21,15 @@ __all__ = [
     "Episode",
     "LLM",
     "LLMResponse",
+    "LineageError",
+    "LineageStore",
     "Message",
+    "Note",
+    "RefUpdate",
     "ScriptedLLM",
     "Tool",
     "ToolCall",
     "ToolRegistry",
+    "Version",
     "__version__",
 ]
