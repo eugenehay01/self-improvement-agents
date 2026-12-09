@@ -1,0 +1,160 @@
+"""Skills: ``SKILL.md`` documents stored as versioned lineage artifacts.
+
+A skill is a markdown document with agentskills.io-style frontmatter::
+
+    ---
+    name: pdf-extract
+    description: Extract text and tables from PDF files.
+    license: MIT
+    metadata:
+      version: "1.0"
+    ---
+    # Instructions
+    ...
+
+Only a small, safe subset of YAML is parsed (no PyYAML dependency): top-level
+``key: value`` scalars, optional single/double quotes, and one level of nested
+``key: value`` mappings. :class:`SkillLibrary` stores each skill as a
+``kind="skill"`` artifact in a :class:`~ratchet.lineage.LineageStore`, so every
+edit is a version and new skills can be held as unpromoted candidates.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+from .lineage import LineageStore, Version
+
+SKILL_KIND = "skill"
+_NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+_KEY_RE = re.compile(r"^([A-Za-z0-9_-]+):(?:\s+(.*))?$")
+
+
+class SkillFormatError(ValueError):
+    """Raised when a ``SKILL.md`` document is malformed or invalid."""
+
+
+def _scalar(raw: str) -> str:
+    raw = raw.strip()
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'":
+        return raw[1:-1]
+    return raw
+
+
+def _quote(value: str) -> str:
+    if value == "" or value != value.strip() or value[0] in "\"'[{>|&*!%@#" or ": " in value or " #" in value:
+        return f'"{value}"' if '"' not in value else f"'{value}'"
+    return value
+
+
+def _parse_frontmatter(lines: list[str]) -> dict[str, Any]:
+    data: dict[str, Any] = {}
+    current: dict[str, str] | None = None
+    for n, line in enumerate(lines, start=2):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if line[0] in " \t":
+            match = _KEY_RE.match(line.strip())
+            if current is None or not match or match.group(2) is None:
+                raise SkillFormatError(f"line {n}: unsupported frontmatter syntax: {line!r}")
+            current[match.group(1)] = _scalar(match.group(2))
+            continue
+        match = _KEY_RE.match(line)
+        if not match:
+            raise SkillFormatError(f"line {n}: expected 'key: value', got {line!r}")
+        key, value = match.group(1), match.group(2)
+        if key in data:
+            raise SkillFormatError(f"line {n}: duplicate key {key!r}")
+        if value is None or not value.strip():
+            current = data[key] = {}
+        else:
+            current = None
+            data[key] = _scalar(value)
+    return data
+
+
+@dataclass(frozen=True)
+class Skill:
+    """A parsed skill: required ``name`` and ``description``, extra frontmatter, and a body."""
+
+    name: str
+    description: str
+    body: str = ""
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not (1 <= len(self.name) <= 64) or not _NAME_RE.match(self.name):
+            raise SkillFormatError(f"invalid skill name {self.name!r}: use 1-64 lowercase letters, digits, hyphens")
+        if not self.description.strip() or len(self.description) > 1024:
+            raise SkillFormatError("skill description must be 1-1024 non-blank characters")
+
+    @classmethod
+    def parse(cls, text: str) -> "Skill":
+        lines = text.splitlines()
+        if not lines or lines[0].strip() != "---":
+            raise SkillFormatError("SKILL.md must start with a '---' frontmatter line")
+        try:
+            end = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
+        except StopIteration:
+            raise SkillFormatError("unterminated frontmatter (missing closing '---')") from None
+        data = _parse_frontmatter(lines[1:end])
+        for required in ("name", "description"):
+            if not isinstance(data.get(required), str):
+                raise SkillFormatError(f"frontmatter is missing required string field {required!r}")
+        name, description = data.pop("name"), data.pop("description")
+        body = "\n".join(lines[end + 1 :]).strip("\n")
+        return cls(name=name, description=description, body=body, extra=data)
+
+    def to_markdown(self) -> str:
+        out = ["---", f"name: {self.name}", f"description: {_quote(self.description)}"]
+        for key, value in self.extra.items():
+            if isinstance(value, dict):
+                out.append(f"{key}:")
+                out.extend(f"  {k}: {_quote(str(v))}" for k, v in value.items())
+            else:
+                out.append(f"{key}: {_quote(str(value))}")
+        out.append("---")
+        return "\n".join(out) + "\n" + (self.body.strip("\n") + "\n" if self.body.strip() else "")
+
+
+class SkillLibrary:
+    """Skills stored as versioned ``kind="skill"`` artifacts in a lineage store.
+
+    ``add(..., candidate=True)`` records a version without activating it; the
+    improvement gate later promotes it with :meth:`LineageStore.promote`.
+    """
+
+    def __init__(self, store: LineageStore | None = None) -> None:
+        self.store = store if store is not None else LineageStore()
+
+    def add(self, skill: Skill | str, *, author: str = "agent", message: str = "", candidate: bool = False) -> Version:
+        skill = Skill.parse(skill) if isinstance(skill, str) else skill
+        return self.store.commit(
+            SKILL_KIND, skill.name, skill.to_markdown(),
+            author=author, message=message or f"update skill {skill.name}", move_head=not candidate,
+        )
+
+    def get(self, name: str) -> Skill | None:
+        """The active (promoted) version of a skill, or ``None`` if absent or retired."""
+        content = self.store.content(SKILL_KIND, name)
+        return Skill.parse(content) if content is not None else None
+
+    def get_version(self, version_id: str) -> Skill:
+        version = self.store.get(version_id)
+        if version.kind != SKILL_KIND or version.content is None:
+            raise SkillFormatError(f"version {version.short_id} is not a live skill")
+        return Skill.parse(version.content)
+
+    def list(self) -> list[Skill]:
+        """All active skills, sorted by name."""
+        return [Skill.parse(v.content) for v in self.store.artifacts(SKILL_KIND) if v.content is not None]
+
+    def candidates(self, name: str) -> list[Version]:
+        """Versions of a skill that are not in the active lineage (pending or rejected), oldest first."""
+        active = {v.id for v in self.store.history(SKILL_KIND, name)}
+        return [v for v in self.store.versions(SKILL_KIND, name) if v.id not in active]
+
+    def remove(self, name: str, *, author: str = "agent", message: str = "retire skill") -> Version:
+        return self.store.retire(SKILL_KIND, name, author=author, message=message)
