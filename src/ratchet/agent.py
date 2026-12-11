@@ -16,6 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .llm import LLM
+from .skills import SkillLibrary, register_skill_tools, skill_index
 from .tools import ToolRegistry
 from .types import Episode, Message
 
@@ -39,10 +40,20 @@ class Agent:
     tools: ToolRegistry = field(default_factory=ToolRegistry)
     config: AgentConfig = field(default_factory=AgentConfig)
     on_episode: list[EpisodeHook] = field(default_factory=list)
+    skills: SkillLibrary | None = None
+
+    def __post_init__(self) -> None:
+        if self.skills is not None:
+            register_skill_tools(self.tools, self.skills)
 
     def build_system_prompt(self) -> str:
-        """Return the system prompt. Subclasses / later milestones inject skills here."""
-        return self.config.system_prompt
+        """Return the system prompt, with an index of active skills appended if any.
+
+        The index is rebuilt on every run, so newly promoted skills show up on the
+        next episode and rolled-back ones disappear.
+        """
+        index = skill_index(self.skills) if self.skills is not None else ""
+        return f"{self.config.system_prompt}\n\n{index}" if index else self.config.system_prompt
 
     def run(self, task: str) -> Episode:
         episode = Episode(task=task)

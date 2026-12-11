@@ -15,12 +15,12 @@ Ratchet is developed in small, shippable increments (roughly one milestone every
 - [x] **M1.1 Lineage store**: content-addressed, append-only version store for
       agent artifacts (skills, prompts, memory) with parent links, named refs
       (`HEAD`), history, diff, rollback, and on-disk persistence
-- [ ] **M1.2 Skills**: `SKILL.md` format (agentskills.io-compatible frontmatter),
+- [x] **M1.2 Skills**: `SKILL.md` format (agentskills.io-compatible frontmatter),
       a skill library backed by the lineage store, skill injection into the
       agent's system prompt, and a `use_skill` / `list_skills` tool pair
   - [x] `SKILL.md` parser/serializer (stdlib-only frontmatter subset) and
         `SkillLibrary` with candidate vs. promoted skills
-  - [ ] System-prompt skill index and `list_skills` / `use_skill` tools
+  - [x] System-prompt skill index and `list_skills` / `use_skill` tools
 - [ ] **M1.3 Real LLM backend**: OpenAI-compatible chat-completions adapter
       (works with OpenRouter, vLLM, Ollama, Nous Portal) using only the stdlib
 

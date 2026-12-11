@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .lineage import LineageStore, Version
+from .tools import ToolRegistry
 
 SKILL_KIND = "skill"
 _NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -158,3 +159,50 @@ class SkillLibrary:
 
     def remove(self, name: str, *, author: str = "agent", message: str = "retire skill") -> Version:
         return self.store.retire(SKILL_KIND, name, author=author, message=message)
+
+
+def skill_index(library: SkillLibrary) -> str:
+    """A compact index of active skills (name + description) for the system prompt.
+
+    This is the progressive-disclosure layer: the model sees one line per skill
+    and loads a full body on demand with the ``use_skill`` tool. Returns an empty
+    string when there are no active skills.
+    """
+    skills = library.list()
+    if not skills:
+        return ""
+    lines = [
+        "## Skills",
+        "You have these skills. Call `use_skill` with a skill name to load its full "
+        "instructions before relying on it; call `list_skills` to refresh this list.",
+    ]
+    lines.extend(f"- {s.name}: {' '.join(s.description.split())}" for s in skills)
+    return "\n".join(lines)
+
+
+def register_skill_tools(registry: ToolRegistry, library: SkillLibrary) -> None:
+    """Register ``list_skills`` and ``use_skill`` on ``registry``, reading ``library`` live.
+
+    Tools always see the currently promoted versions, so a skill promoted by the
+    improvement gate becomes usable without rebuilding the agent. Names that are
+    already registered are left alone.
+    """
+    if "list_skills" not in registry:
+
+        def list_skills() -> list:
+            """List the active skills by name and description."""
+            return [{"name": s.name, "description": s.description} for s in library.list()]
+
+        registry.register(list_skills)
+
+    if "use_skill" not in registry:
+
+        def use_skill(name: str) -> str:
+            """Load the full instructions of a skill by name."""
+            skill = library.get(name)
+            if skill is None:
+                known = ", ".join(s.name for s in library.list()) or "none"
+                return f"ERROR: unknown skill {name!r} (available: {known})"
+            return f"# Skill: {skill.name}\n{skill.description}\n\n{skill.body}".rstrip() + "\n"
+
+        registry.register(use_skill)

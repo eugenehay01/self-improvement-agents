@@ -62,6 +62,9 @@ Early development — see [ROADMAP.md](ROADMAP.md). What exists today:
 - `LineageStore`: content-addressed, append-only versioning of agent artifacts
   (skills, prompts, memory) with candidates, promotion, rollback, snapshots,
   diffs, annotations, a reflog, and tamper-evident on-disk persistence
+- Skills: agentskills.io-style `SKILL.md` files in a lineage-backed `SkillLibrary`,
+  surfaced to the agent as a name+description index in the system prompt plus
+  `list_skills` / `use_skill` tools that load full instructions on demand
 
 ## Quickstart
 
@@ -108,6 +111,19 @@ store.annotate(cand.id, "gate", {"verdict": "promoted", "regressions": 0})
 store.promote(cand.id, reason="gate passed")
 store.rollback("skill", "web-research")         # back to v1; history is kept
 print(store.diff(v1.id, cand.id))
+```
+
+### Giving the agent skills
+
+```python
+from ratchet import Agent, ScriptedLLM, Skill, SkillLibrary
+
+skills = SkillLibrary()                         # or SkillLibrary(LineageStore(path))
+skills.add(Skill(name="csv-clean", description="Normalize CSV headers.",
+                 body="Lowercase headers and strip whitespace."))
+agent = Agent(llm=ScriptedLLM(["ok"]), skills=skills)
+print(agent.build_system_prompt())              # ends with "- csv-clean: Normalize CSV headers."
+# The agent can call use_skill(name="csv-clean") to load the full body.
 ```
 
 ## Architecture (target)

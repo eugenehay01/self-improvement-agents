@@ -9,7 +9,7 @@ every change is recorded in an auditable lineage graph.
 from .agent import DEFAULT_SYSTEM_PROMPT, Agent, AgentConfig
 from .lineage import LineageError, LineageStore, Note, RefUpdate, Version
 from .llm import LLM, ScriptedLLM
-from .skills import Skill, SkillFormatError, SkillLibrary
+from .skills import Skill, SkillFormatError, SkillLibrary, register_skill_tools, skill_index
 from .tools import Tool, ToolRegistry
 from .types import Episode, LLMResponse, Message, ToolCall
 
@@ -36,4 +36,6 @@ __all__ = [
     "ToolRegistry",
     "Version",
     "__version__",
+    "register_skill_tools",
+    "skill_index",
 ]
