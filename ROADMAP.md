@@ -21,7 +21,7 @@ Ratchet is developed in small, shippable increments (roughly one milestone every
   - [x] `SKILL.md` parser/serializer (stdlib-only frontmatter subset) and
         `SkillLibrary` with candidate vs. promoted skills
   - [x] System-prompt skill index and `list_skills` / `use_skill` tools
-- [ ] **M1.3 Real LLM backend**: OpenAI-compatible chat-completions adapter
+- [x] **M1.3 Real LLM backend**: OpenAI-compatible chat-completions adapter
       (works with OpenRouter, vLLM, Ollama, Nous Portal) using only the stdlib
 
 ## Phase 2 — The Improvement Ratchet (core differentiator)

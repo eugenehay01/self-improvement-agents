@@ -58,6 +58,8 @@ Early development — see [ROADMAP.md](ROADMAP.md). What exists today:
 - A provider-agnostic agent loop with tool calling and step budgets
 - A tool registry that derives JSON schemas from Python signatures
 - Deterministic `ScriptedLLM` backend for tests and replay
+- `OpenAICompatibleLLM`: stdlib-only chat-completions adapter for OpenAI,
+  OpenRouter, vLLM, Ollama, Nous Portal and other compatible servers
 - Serializable `Episode` trajectories (the raw material for regression cases)
 - `LineageStore`: content-addressed, append-only versioning of agent artifacts
   (skills, prompts, memory) with candidates, promotion, rollback, snapshots,
@@ -86,7 +88,9 @@ def multiply(a: int, b: int) -> int:
     """Multiply two integers."""
     return a * b
 
-# ScriptedLLM is a deterministic stand-in; a real provider adapter is on the roadmap.
+# ScriptedLLM is a deterministic stand-in. For a real model, use e.g.
+# OpenAICompatibleLLM("llama3.1", base_url="http://localhost:11434/v1")  # Ollama
+# OpenAICompatibleLLM("gpt-4o-mini")  # reads OPENAI_API_KEY
 llm = ScriptedLLM([
     LLMResponse(tool_calls=[ToolCall(name="multiply", arguments={"a": 6, "b": 7})]),
     "6 × 7 = 42",

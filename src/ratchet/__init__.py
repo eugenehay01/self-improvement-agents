@@ -9,6 +9,7 @@ every change is recorded in an auditable lineage graph.
 from .agent import DEFAULT_SYSTEM_PROMPT, Agent, AgentConfig
 from .lineage import LineageError, LineageStore, Note, RefUpdate, Version
 from .llm import LLM, ScriptedLLM
+from .openai_compat import LLMError, OpenAICompatibleLLM
 from .skills import Skill, SkillFormatError, SkillLibrary, register_skill_tools, skill_index
 from .tools import Tool, ToolRegistry
 from .types import Episode, LLMResponse, Message, ToolCall
@@ -21,11 +22,13 @@ __all__ = [
     "DEFAULT_SYSTEM_PROMPT",
     "Episode",
     "LLM",
+    "LLMError",
     "LLMResponse",
     "LineageError",
     "LineageStore",
     "Message",
     "Note",
+    "OpenAICompatibleLLM",
     "RefUpdate",
     "ScriptedLLM",
     "Skill",
