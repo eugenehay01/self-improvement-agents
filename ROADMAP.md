@@ -27,6 +27,9 @@ Ratchet is developed in small, shippable increments (roughly one milestone every
 ## Phase 2 — The Improvement Ratchet (core differentiator)
 - [ ] **M2.1 Regression cases**: harvest successful episodes into replayable
       cases; checkers (exact, contains, regex, Python predicate, LLM-as-judge)
+  - [x] `RegressionCase`, serialisable `Check` specs (exact / contains / regex /
+        named predicate), and `case_from_episode` harvesting
+  - [ ] LLM-as-judge checker and a persistent regression suite
 - [ ] **M2.2 Evaluator**: run a suite against a candidate configuration, with
       per-case results, pass-rate, cost, and caching by (case, version) hash
 - [ ] **M2.3 Improvement Gate**: promote a candidate only if it has no
