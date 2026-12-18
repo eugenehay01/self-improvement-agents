@@ -10,7 +10,7 @@ from .agent import DEFAULT_SYSTEM_PROMPT, Agent, AgentConfig
 from .lineage import LineageError, LineageStore, Note, RefUpdate, Version
 from .llm import LLM, ScriptedLLM
 from .openai_compat import LLMError, OpenAICompatibleLLM
-from .regression import CaseResult, Check, CheckResult, RegressionCase, case_from_episode
+from .regression import CaseResult, Check, CheckResult, RegressionCase, RegressionSuite, case_from_episode
 from .skills import Skill, SkillFormatError, SkillLibrary, register_skill_tools, skill_index
 from .tools import Tool, ToolRegistry
 from .types import Episode, LLMResponse, Message, ToolCall
@@ -35,6 +35,7 @@ __all__ = [
     "OpenAICompatibleLLM",
     "RefUpdate",
     "RegressionCase",
+    "RegressionSuite",
     "ScriptedLLM",
     "Skill",
     "SkillFormatError",
