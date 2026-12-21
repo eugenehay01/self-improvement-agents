@@ -6,6 +6,7 @@ past successes before it is promoted. Failed candidates are rolled back, and
 every change is recorded in an auditable lineage graph.
 """
 
+from .evaluator import CaseEvaluation, EvaluationReport, Evaluator, Runner
 from .agent import DEFAULT_SYSTEM_PROMPT, Agent, AgentConfig
 from .lineage import LineageError, LineageStore, Note, RefUpdate, Version
 from .llm import LLM, ScriptedLLM
@@ -24,7 +25,10 @@ __all__ = [
     "CheckResult",
     "AgentConfig",
     "DEFAULT_SYSTEM_PROMPT",
+    "CaseEvaluation",
     "Episode",
+    "EvaluationReport",
+    "Evaluator",
     "LLM",
     "LLMError",
     "LLMResponse",
@@ -36,6 +40,7 @@ __all__ = [
     "RefUpdate",
     "RegressionCase",
     "RegressionSuite",
+    "Runner",
     "ScriptedLLM",
     "Skill",
     "SkillFormatError",

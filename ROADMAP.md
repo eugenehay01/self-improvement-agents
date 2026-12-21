@@ -32,6 +32,9 @@ Ratchet is developed in small, shippable increments (roughly one milestone every
   - [x] LLM-as-judge checker and a persistent regression suite
 - [ ] **M2.2 Evaluator**: run a suite against a candidate configuration, with
       per-case results, pass-rate, cost, and caching by (case, version) hash
+  - [x] `Evaluator` replaying a suite through a candidate runner, with
+        `EvaluationReport` (per-case results, pass-rate, steps, errors, timing)
+  - [ ] Verdict cache keyed by `(case.id, snapshot_id)` and persisted reports
 - [ ] **M2.3 Improvement Gate**: promote a candidate only if it has no
       regressions on previously-passing cases and meets improvement criteria;
       otherwise reject and keep the last known-good `HEAD`; record the verdict
