@@ -6,7 +6,7 @@ past successes before it is promoted. Failed candidates are rolled back, and
 every change is recorded in an auditable lineage graph.
 """
 
-from .evaluator import CaseEvaluation, EvaluationReport, Evaluator, Runner
+from .evaluator import CaseEvaluation, EvaluationReport, Evaluator, Runner, VerdictCache
 from .agent import DEFAULT_SYSTEM_PROMPT, Agent, AgentConfig
 from .lineage import LineageError, LineageStore, Note, RefUpdate, Version
 from .llm import LLM, ScriptedLLM
@@ -48,6 +48,7 @@ __all__ = [
     "Tool",
     "ToolCall",
     "ToolRegistry",
+    "VerdictCache",
     "Version",
     "__version__",
     "case_from_episode",

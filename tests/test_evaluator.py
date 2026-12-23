@@ -1,6 +1,6 @@
 import json
 
-from ratchet import Agent, Check, Evaluator, RegressionCase, RegressionSuite, ScriptedLLM
+from ratchet import Agent, Check, Evaluator, RegressionCase, RegressionSuite, ScriptedLLM, VerdictCache
 from ratchet.evaluator import CaseEvaluation, EvaluationReport
 from ratchet.types import Episode
 
@@ -104,3 +104,103 @@ def test_report_to_dict_is_json_serialisable():
     json.dumps(d)
     assert d["total"] == 3 and d["passed"] == 2 and d["snapshot_id"] == "s"
     assert len(d["cases"]) == 3 and {"case_id", "passed", "steps", "checks"} <= set(d["cases"][0])
+
+
+def test_verdict_cache_reuses_hits_per_snapshot_and_misses_on_new_snapshot():
+    suite = make_suite()
+    answers = {"capital of France?": "Paris", "2+2?": "4", "3*3?": "9"}
+    cache = VerdictCache()
+
+    r1 = TaskRunner(answers)
+    rep1 = Evaluator(r1, cache=cache).evaluate(suite, snapshot_id="snapA")
+    assert rep1.passed == 3 and rep1.cached_hits == 0 and len(r1.calls) == 3
+    assert len(cache) == 3
+
+    # Same snapshot: all 3 served from cache, runner not called.
+    r2 = TaskRunner(answers)
+    rep2 = Evaluator(r2, cache=cache).evaluate(suite, snapshot_id="snapA")
+    assert rep2.passed == 3 and rep2.cached_hits == 3 and r2.calls == []
+    assert all(c.cached for c in rep2.cases)
+
+    # New snapshot: cache misses and replays all cases.
+    r3 = TaskRunner(answers)
+    rep3 = Evaluator(r3, cache=cache).evaluate(suite, snapshot_id="snapB")
+    assert rep3.passed == 3 and rep3.cached_hits == 0 and len(r3.calls) == 3
+    assert len(cache) == 6
+
+
+def test_cache_bypass_and_unlabelled_snapshot():
+    suite = make_suite()
+    answers = {"capital of France?": "Paris", "2+2?": "4", "3*3?": "9"}
+    cache = VerdictCache()
+
+    # snapshot_id=None never populates or reads the cache.
+    r1 = TaskRunner(answers)
+    Evaluator(r1, cache=cache).evaluate(suite)
+    assert len(cache) == 0 and len(r1.calls) == 3
+
+    # Populate, then bypass with use_cache=False.
+    Evaluator(TaskRunner(answers), cache=cache).evaluate(suite, snapshot_id="snapA")
+    r2 = TaskRunner(answers)
+    rep = Evaluator(r2, cache=cache).evaluate(suite, snapshot_id="snapA", use_cache=False)
+    assert rep.cached_hits == 0 and len(r2.calls) == 3
+
+
+def test_error_episodes_not_cached_by_default():
+    suite = RegressionSuite()
+    suite.add(RegressionCase("flaky", (Check("exact", "ok"),)))
+    cache = VerdictCache()
+
+    rep1 = Evaluator(TaskRunner({"flaky": RuntimeError("timeout")}), cache=cache).evaluate(suite, snapshot_id="s1")
+    assert rep1.errors == 1 and len(cache) == 0
+
+    # Retrying after transient error succeeds and caches.
+    rep2 = Evaluator(TaskRunner({"flaky": "ok"}), cache=cache).evaluate(suite, snapshot_id="s1")
+    assert rep2.passed == 1 and rep2.cached_hits == 0 and len(cache) == 1
+
+    # Opt-in cache_errors=True caches errors.
+    rep3 = Evaluator(TaskRunner({"flaky": RuntimeError("boom")}), cache=cache, cache_errors=True).evaluate(
+        suite, snapshot_id="s2"
+    )
+    assert rep3.errors == 1 and len(cache) == 2
+
+
+def test_verdict_cache_persistence_and_clear(tmp_path):
+    suite = make_suite()
+    answers = {"capital of France?": "Paris", "2+2?": "4", "3*3?": "10"}
+    cache_file = tmp_path / "cache" / "verdicts.json"
+
+    cache1 = VerdictCache(cache_file)
+    Evaluator(TaskRunner(answers), cache=cache1).evaluate(suite, snapshot_id="s1")
+    Evaluator(TaskRunner(answers), cache=cache1).evaluate(suite, snapshot_id="s2")
+    assert cache_file.exists()
+
+    # Reload into a fresh VerdictCache instance.
+    cache2 = VerdictCache(cache_file)
+    assert len(cache2) == 6
+    runner = TaskRunner({})
+    rep = Evaluator(runner, cache=cache2).evaluate(suite, snapshot_id="s1")
+    assert rep.cached_hits == 3 and rep.passed == 2 and rep.failed == 1 and runner.calls == []
+
+    assert cache2.clear("s1") == 3
+    assert len(VerdictCache(cache_file)) == 3
+    assert cache2.clear() == 3
+    assert len(VerdictCache(cache_file)) == 0
+
+
+def test_report_save_and_load_roundtrip(tmp_path):
+    suite = make_suite()
+    answers = {"capital of France?": "Paris", "2+2?": "5", "3*3?": "9"}
+    cache = VerdictCache()
+    Evaluator(TaskRunner(answers), cache=cache).evaluate(suite, snapshot_id="snap-rt")
+    report = Evaluator(TaskRunner({}), cache=cache).evaluate(suite, snapshot_id="snap-rt")
+
+    out = report.save(tmp_path / "reports" / "snap-rt.json")
+    loaded = EvaluationReport.load(out)
+    assert loaded.snapshot_id == "snap-rt"
+    assert loaded.total == report.total and loaded.passed == report.passed
+    assert loaded.pass_rate == report.pass_rate and loaded.total_steps == report.total_steps
+    assert loaded.cached_hits == 3
+    assert loaded.passing_ids() == report.passing_ids()
+    assert loaded.failing_ids() == report.failing_ids()
+    assert loaded.to_dict() == report.to_dict()
