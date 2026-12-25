@@ -7,6 +7,7 @@ every change is recorded in an auditable lineage graph.
 """
 
 from .evaluator import CaseEvaluation, EvaluationReport, Evaluator, Runner, VerdictCache
+from .gate import GatePolicy, GateVerdict, compare_reports
 from .agent import DEFAULT_SYSTEM_PROMPT, Agent, AgentConfig
 from .lineage import LineageError, LineageStore, Note, RefUpdate, Version
 from .llm import LLM, ScriptedLLM
@@ -29,6 +30,8 @@ __all__ = [
     "Episode",
     "EvaluationReport",
     "Evaluator",
+    "GatePolicy",
+    "GateVerdict",
     "LLM",
     "LLMError",
     "LLMResponse",
@@ -52,6 +55,7 @@ __all__ = [
     "Version",
     "__version__",
     "case_from_episode",
+    "compare_reports",
     "register_skill_tools",
     "skill_index",
 ]
