@@ -35,12 +35,12 @@ Ratchet is developed in small, shippable increments (roughly one milestone every
   - [x] `Evaluator` replaying a suite through a candidate runner, with
         `EvaluationReport` (per-case results, pass-rate, steps, errors, timing)
   - [x] Verdict cache keyed by `(case.id, snapshot_id)` and persisted reports
-- [ ] **M2.3 Improvement Gate**: promote a candidate only if it has no
+- [x] **M2.3 Improvement Gate**: promote a candidate only if it has no
       regressions on previously-passing cases and meets improvement criteria;
       otherwise reject and keep the last known-good `HEAD`; record the verdict
       on the lineage node
   - [x] `GatePolicy`, `GateVerdict`, and `compare_reports` non-regression comparison
-  - [ ] `ImprovementGate` runner integrating `LineageStore` promotion/rejection and verdict `Note`s
+  - [x] `ImprovementGate` runner integrating `LineageStore` promotion/rejection and verdict `Note`s
 - [ ] **M2.4 Reflector**: after an episode, the LLM proposes a new or revised
       skill as a gate candidate (Hermes-style learning, but gated)
 

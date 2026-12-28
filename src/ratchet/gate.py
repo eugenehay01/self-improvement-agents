@@ -1,4 +1,4 @@
-"""Improvement gate: compare a candidate evaluation against a baseline (M2.3, part 1).
+"""Improvement gate: compare a candidate evaluation against a baseline (M2.3).
 
 The gate is the ratchet's decision rule. Given a baseline
 :class:``~ratchet.evaluator.EvaluationReport`` (normally the current ``HEAD``)
@@ -9,15 +9,22 @@ as a regression, an improvement, or unchanged, and applies a
 
 The default policy is a strict ratchet: no previously-passing case may fail,
 the pass rate may not drop, and the number of error episodes may not grow.
+
+:class:``ImprovementGate`` wires this rule to a :class:``~ratchet.lineage.LineageStore``:
+it evaluates ``HEAD`` and a candidate version, promotes the candidate only on a
+``"promote"`` verdict, and records every verdict as a lineage note.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
-from .evaluator import EvaluationReport
+from .evaluator import EvaluationReport, Evaluator, Runner, VerdictCache
+from .lineage import LineageError, LineageStore
+from .llm import LLM
+from .regression import Predicate, RegressionCase, RegressionSuite
 
 Decision = Literal["promote", "reject"]
 
@@ -202,3 +209,90 @@ def compare_reports(
         baseline_snapshot_id=baseline.snapshot_id,
         candidate_snapshot_id=candidate.snapshot_id,
     )
+
+
+RunnerFactory = Callable[[LineageStore], Runner]
+"""Builds a runner from the store's *current* heads (called once per evaluation)."""
+
+VERDICT_NOTE_KEY = "gate_verdict"
+
+
+class ImprovementGate:
+    """Evaluate a candidate version against ``HEAD`` and promote or reject it.
+
+    ``review(version_id)`` evaluates the regression suite twice: once with the
+    current heads (the baseline) and once with the candidate's artifact head
+    temporarily pointing at the candidate. Heads are always restored to the
+    baseline afterwards; only a ``"promote"`` verdict moves the head for real.
+    Every verdict is recorded on the candidate as an append-only lineage note
+    under ``"gate_verdict"``, so rejected candidates stay auditable.
+
+    ``runner_factory(store)`` must build a runner that reads the store's
+    current heads (for example an :class:`~ratchet.agent.Agent` wired to a
+    :class:`~ratchet.skills.SkillLibrary` on the same store). An empty suite is
+    rejected unless ``allow_empty_suite=True``, because "no evidence" must not
+    count as "no regressions".
+    """
+
+    def __init__(
+        self,
+        store: LineageStore,
+        suite: RegressionSuite | Iterable[RegressionCase],
+        runner_factory: RunnerFactory,
+        *,
+        policy: GatePolicy | None = None,
+        predicates: dict[str, Predicate] | None = None,
+        judge_llm: LLM | None = None,
+        cache: VerdictCache | None = None,
+        allow_empty_suite: bool = False,
+    ):
+        self.store = store
+        self.suite = suite
+        self.runner_factory = runner_factory
+        self.policy = policy if policy is not None else GatePolicy()
+        self.predicates = predicates
+        self.judge_llm = judge_llm
+        self.cache = cache
+        self.allow_empty_suite = allow_empty_suite
+
+    def _evaluate(self, snapshot_id: str) -> EvaluationReport:
+        evaluator = Evaluator(
+            self.runner_factory(self.store),
+            predicates=self.predicates,
+            judge_llm=self.judge_llm,
+            cache=self.cache,
+        )
+        return evaluator.evaluate(self.suite, snapshot_id=snapshot_id)
+
+    def review(self, version_id: str, *, promote: bool = True) -> GateVerdict:
+        """Gate one candidate version. With ``promote=False`` it is a dry run."""
+        candidate = self.store.get(version_id)
+        baseline = self.store.snapshot()
+        if baseline.get(candidate.key) == candidate.id:
+            raise LineageError(f"{candidate.short_id} is already the head of {candidate.key}")
+        trial = dict(baseline)
+        trial[candidate.key] = candidate.id
+        base_id = LineageStore.snapshot_id(baseline)
+        trial_id = LineageStore.snapshot_id(trial)
+
+        base_report = self._evaluate(base_id)
+        try:
+            self.store.restore(trial, reason=f"gate trial {candidate.short_id}")
+            cand_report = self._evaluate(trial_id)
+        finally:
+            self.store.restore(baseline, reason=f"gate trial end {candidate.short_id}")
+
+        verdict = compare_reports(base_report, cand_report, self.policy)
+        if base_report.total == 0 and cand_report.total == 0 and not self.allow_empty_suite:
+            verdict = replace(
+                verdict,
+                decision="reject",
+                reasons=("empty regression suite: no evidence the candidate is safe",),
+            )
+        if verdict.promoted and promote:
+            self.store.promote(candidate.id, reason=f"gate promote: {verdict.reasons[0]}")
+        record = verdict.to_dict()
+        record["applied"] = bool(verdict.promoted and promote)
+        self.store.annotate(candidate.id, VERDICT_NOTE_KEY, record)
+        return verdict
+
