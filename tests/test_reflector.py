@@ -1,5 +1,5 @@
 from ratchet import (
-    Episode, LineageStore, Message, Reflector, ScriptedLLM, Skill, SkillFormatError, SkillLibrary,
+    Check, Episode, ImprovementGate, LineageStore, RegressionCase, RegressionSuite, Message, Reflector, ScriptedLLM, Skill, SkillFormatError, SkillLibrary,
 )
 from ratchet.reflector import NO_SKILL, parse_reflection, render_episode
 
@@ -74,3 +74,60 @@ def test_reflect_skips_failures_and_handles_bad_replies():
     assert "failed" in Reflector(ScriptedLLM([]), lib).reflect(make_episode()).reason
     bad_name = DOC.replace("csv-sum", "CSV Sum")
     assert "unparseable" in Reflector(ScriptedLLM([bad_name]), lib).reflect(make_episode()).reason
+
+
+class SkillRunner:
+    """Answers "42.00" only when the active csv-sum skill says to round."""
+
+    def __init__(self, store):
+        skill = SkillLibrary(store).get("csv-sum")
+        self.rounds = skill is not None and "round" in skill.body
+        self.breaks = skill is not None and "broken" in skill.body
+
+    def run(self, task):
+        if self.breaks:
+            return Episode(task=task, final_answer="?", steps=1)
+        answer = "42.00" if task == "precise" and self.rounds else "42"
+        return Episode(task=task, final_answer=answer, steps=1)
+
+
+def gated_library():
+    lib = SkillLibrary(LineageStore())
+    lib.add(DOC)
+    suite = RegressionSuite()
+    suite.add(RegressionCase("basic", (Check("contains", "42"),)))
+    suite.add(RegressionCase("precise", (Check("exact", "42.00"),)))
+    return lib, ImprovementGate(lib.store, suite, SkillRunner)
+
+
+def test_gated_reflection_promotes_improvement():
+    lib, gate = gated_library()
+    revised = DOC.replace("then add.", "then add and round to 2 decimals.")
+    result = Reflector(ScriptedLLM([revised]), lib, gate=gate).reflect(make_episode())
+    assert result.proposed and result.promoted and "promoted" in result.reason
+    assert "round" in lib.get("csv-sum").body
+    assert lib.candidates("csv-sum") == []
+
+
+def test_gated_reflection_rejects_regression_and_hides_it():
+    lib, gate = gated_library()
+    broken = DOC.replace("then add.", "this is broken.")
+    result = Reflector(ScriptedLLM([broken]), lib, gate=gate).reflect(make_episode())
+    assert result.proposed and not result.promoted and result.verdict.decision == "reject"
+    assert result.reason.startswith("rejected by the improvement gate")
+    assert lib.get("csv-sum") == Skill.parse(DOC)
+    assert lib.candidates("csv-sum") == []
+    assert [v.id for v in lib.candidates("csv-sum", include_rejected=True)] == [result.version.id]
+    assert lib.is_rejected(result.version.id)
+
+
+def test_gate_failure_leaves_candidate_pending():
+    lib = SkillLibrary(LineageStore())
+
+    def boom(store):
+        raise RuntimeError("runner down")
+
+    gate = ImprovementGate(lib.store, RegressionSuite(), boom)
+    result = Reflector(ScriptedLLM([REPLY]), lib, gate=gate).reflect(make_episode())
+    assert result.proposed and result.verdict is None and "gate review failed" in result.reason
+    assert [v.id for v in lib.candidates("csv-sum")] == [result.version.id]

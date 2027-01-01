@@ -28,6 +28,9 @@ from typing import Any
 from .lineage import LineageStore, Version
 from .tools import ToolRegistry
 
+# Note key written by ImprovementGate (kept here to avoid a circular import).
+GATE_VERDICT_NOTE = "gate_verdict"
+
 SKILL_KIND = "skill"
 _NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 _KEY_RE = re.compile(r"^([A-Za-z0-9_-]+):(?:\s+(.*))?$")
@@ -152,10 +155,20 @@ class SkillLibrary:
         """All active skills, sorted by name."""
         return [Skill.parse(v.content) for v in self.store.artifacts(SKILL_KIND) if v.content is not None]
 
-    def candidates(self, name: str) -> list[Version]:
-        """Versions of a skill that are not in the active lineage (pending or rejected), oldest first."""
+    def candidates(self, name: str, *, include_rejected: bool = False) -> list[Version]:
+        """Versions of a skill outside the active lineage, oldest first.
+
+        Versions whose latest ``gate_verdict`` note is a rejection are hidden
+        unless ``include_rejected=True``; they stay in the store for audit.
+        """
         active = {v.id for v in self.store.history(SKILL_KIND, name)}
-        return [v for v in self.store.versions(SKILL_KIND, name) if v.id not in active]
+        pending = [v for v in self.store.versions(SKILL_KIND, name) if v.id not in active]
+        return pending if include_rejected else [v for v in pending if not self.is_rejected(v.id)]
+
+    def is_rejected(self, version_id: str) -> bool:
+        """True if the most recent improvement-gate verdict on this version rejected it."""
+        notes = self.store.notes(version_id, GATE_VERDICT_NOTE)
+        return bool(notes) and isinstance(notes[-1].value, dict) and notes[-1].value.get("decision") == "reject"
 
     def remove(self, name: str, *, author: str = "agent", message: str = "retire skill") -> Version:
         return self.store.retire(SKILL_KIND, name, author=author, message=message)

@@ -25,6 +25,7 @@ from .evaluator import EvaluationReport, Evaluator, Runner, VerdictCache
 from .lineage import LineageError, LineageStore
 from .llm import LLM
 from .regression import Predicate, RegressionCase, RegressionSuite
+from .skills import GATE_VERDICT_NOTE
 
 Decision = Literal["promote", "reject"]
 
@@ -214,7 +215,7 @@ def compare_reports(
 RunnerFactory = Callable[[LineageStore], Runner]
 """Builds a runner from the store's *current* heads (called once per evaluation)."""
 
-VERDICT_NOTE_KEY = "gate_verdict"
+VERDICT_NOTE_KEY = GATE_VERDICT_NOTE
 
 
 class ImprovementGate:

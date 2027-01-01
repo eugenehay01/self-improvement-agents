@@ -41,11 +41,11 @@ Ratchet is developed in small, shippable increments (roughly one milestone every
       on the lineage node
   - [x] `GatePolicy`, `GateVerdict`, and `compare_reports` non-regression comparison
   - [x] `ImprovementGate` runner integrating `LineageStore` promotion/rejection and verdict `Note`s
-- [ ] **M2.4 Reflector**: after an episode, the LLM proposes a new or revised
+- [x] **M2.4 Reflector**: after an episode, the LLM proposes a new or revised
       skill as a gate candidate (Hermes-style learning, but gated)
   - [x] Part 1: reflection prompt, SKILL.md parser, and `Reflector` that commits
         the proposal as an unpromoted candidate tagged with its source episode
-  - [ ] Part 2: wire the reflector to `ImprovementGate.review` and hide
+  - [x] Part 2: wire the reflector to `ImprovementGate.review` and hide
         gate-rejected versions from `SkillLibrary.candidates()`
 
 ## Phase 3 — Memory, persistence, and CLI

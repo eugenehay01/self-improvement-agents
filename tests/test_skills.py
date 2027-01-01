@@ -89,3 +89,13 @@ def test_new_skill_candidate_is_invisible_and_remove_retires():
     assert lib.get("new-one") is None and lib.list() == []
     with pytest.raises(SkillFormatError):
         lib.get_version(lib.store.head("skill", "new-one").id)
+
+
+def test_candidates_hide_versions_whose_latest_verdict_rejects():
+    lib = SkillLibrary()
+    lib.add(Skill(name="greet", description="d", body="Hi."))
+    cand = lib.add(Skill(name="greet", description="d", body="Yo."), candidate=True)
+    lib.store.annotate(cand.id, "gate_verdict", {"decision": "reject"})
+    assert lib.candidates("greet") == [] and lib.is_rejected(cand.id)
+    lib.store.annotate(cand.id, "gate_verdict", {"decision": "promote", "applied": False})
+    assert [v.id for v in lib.candidates("greet")] == [cand.id]
